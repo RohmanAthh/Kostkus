@@ -52,8 +52,10 @@ class ComplaintController extends Controller
             'photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
 
+        $activeLease->loadMissing('room');
+        $roomLabel = $activeLease->room?->room_number ? 'kamar-'.$activeLease->room->room_number : 'room-'.$activeLease->room_id;
         $photoPath = $request->hasFile('photo')
-            ? PrivateImageStorage::store($request->file('photo'), 'complaints')
+            ? PrivateImageStorage::store($request->file('photo'), 'complaints', label: $roomLabel)
             : null;
 
         $complaint = new Complaint([
@@ -145,8 +147,10 @@ class ComplaintController extends Controller
         ]);
 
         if ($request->hasFile('resolution_photo')) {
+            $complaint->loadMissing('room');
+            $roomLabel = $complaint->room?->room_number ? 'kamar-'.$complaint->room->room_number : 'room-'.$complaint->room_id;
             PrivateImageStorage::delete($complaint->resolution_photo_path);
-            $complaint->resolution_photo_path = PrivateImageStorage::store($request->file('resolution_photo'), 'complaints');
+            $complaint->resolution_photo_path = PrivateImageStorage::store($request->file('resolution_photo'), 'complaints', label: "{$roomLabel}_selesai");
         }
 
         if (isset($validated['technician_notes'])) {

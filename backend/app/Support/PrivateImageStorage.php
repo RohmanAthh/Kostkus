@@ -12,8 +12,13 @@ class PrivateImageStorage
     /**
      * Re-encodes uploaded image via GD to strip EXIF/GPS metadata and stores it on the private disk.
      */
-    public static function store(UploadedFile $file, string $directory, int $maxDimension = 1600, int $quality = 82): string
-    {
+    public static function store(
+        UploadedFile $file,
+        string $directory,
+        int $maxDimension = 1600,
+        int $quality = 82,
+        ?string $label = null,
+    ): string {
         $raw = file_get_contents($file->getRealPath());
 
         if ($raw === false) {
@@ -58,7 +63,9 @@ class PrivateImageStorage
             throw new RuntimeException('Gagal memproses gambar.');
         }
 
-        $path = trim($directory, '/').'/'.Str::uuid()->toString().'.jpg';
+        $slug = $label !== null && trim($label) !== '' ? Str::slug($label).'_' : '';
+        $filename = $slug.Str::lower(Str::random(8)).'.jpg';
+        $path = trim($directory, '/').'/'.now()->format('Y-m').'/'.$filename;
         Storage::disk('local')->put($path, $encoded);
 
         return $path;

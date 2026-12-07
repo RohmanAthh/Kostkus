@@ -38,7 +38,7 @@ class FinanceReportController extends Controller
         ]);
 
         $receiptPath = $request->hasFile('receipt')
-            ? PrivateImageStorage::store($request->file('receipt'), 'expenses')
+            ? PrivateImageStorage::store($request->file('receipt'), 'expenses', label: $validated['category'])
             : null;
 
         $expense = Expense::query()->create([

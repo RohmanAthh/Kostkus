@@ -91,7 +91,7 @@ class ResidentController extends Controller
         $ktpPath = null;
 
         if ($request->hasFile('ktp_image')) {
-            $ktpPath = PrivateImageStorage::store($request->file('ktp_image'), 'ktp');
+            $ktpPath = PrivateImageStorage::store($request->file('ktp_image'), 'ktp', label: "hp-{$phone}");
         }
 
         try {
@@ -271,7 +271,7 @@ class ResidentController extends Controller
             'ktp_image' => ['required', 'file', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
 
-        $newPath = PrivateImageStorage::store($request->file('ktp_image'), 'ktp');
+        $newPath = PrivateImageStorage::store($request->file('ktp_image'), 'ktp', label: "user-{$resident->id}");
 
         $profile = ResidentProfile::query()->firstOrCreate(
             ['user_id' => $resident->id],

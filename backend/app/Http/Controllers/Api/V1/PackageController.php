@@ -43,13 +43,16 @@ class PackageController extends Controller
         ]);
 
         /** @var User $resident */
-        $resident = User::query()->with('activeLease')->findOrFail($validated['user_id']);
+        $resident = User::query()->with('activeLease.room')->findOrFail($validated['user_id']);
         if (! $resident->isPenghuni() || $resident->activeLease === null) {
             abort(409, 'Penghuni tidak memiliki kamar aktif.');
         }
 
+        $roomLabel = $resident->activeLease->room?->room_number
+            ? 'kamar-'.$resident->activeLease->room->room_number
+            : 'room-'.$resident->activeLease->room_id;
         $photoPath = $request->hasFile('photo')
-            ? PrivateImageStorage::store($request->file('photo'), 'packages')
+            ? PrivateImageStorage::store($request->file('photo'), 'packages', label: $roomLabel)
             : null;
 
         $package = new Package([

@@ -148,7 +148,9 @@ class PaymentController extends Controller
             'note' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $path = PrivateImageStorage::store($request->file('image'), 'proofs');
+        $payment->loadMissing('room');
+        $roomLabel = $payment->room?->room_number ? 'kamar-'.$payment->room->room_number : 'room-'.$payment->room_id;
+        $path = PrivateImageStorage::store($request->file('image'), 'proofs', label: "{$roomLabel}_pay-{$payment->id}");
 
         try {
             $proof = DB::transaction(function () use ($payment, $path, $validated): PaymentProof {
