@@ -316,4 +316,49 @@ class WorkflowHardeningTest extends TestCase
             'description' => 'Token listrik',
         ])->assertStatus(422)->assertJsonStructure(['errors' => ['spent_at']]);
     }
+
+    public function test_fcm_channel_skips_gracefully_without_credentials_and_sends_when_configured(): void
+    {
+        config()->set('services.fcm.credentials_json', json_encode([
+            'project_id' => 'kostkus-demo',
+            'client_email' => 'fcm@kostkus-demo.iam.gserviceaccount.com',
+            'private_key' => 'test-key-placeholder',
+        ]));
+
+        \Illuminate\Support\Facades\Cache::put(
+            'fcm_oauth_token_'.md5('kostkus-demo|fcm@kostkus-demo.iam.gserviceaccount.com'),
+            'fake-oauth-token',
+            now()->addMinutes(10),
+        );
+
+        \Illuminate\Support\Facades\Http::fake([
+            'https://fcm.googleapis.com/v1/projects/kostkus-demo/messages:send' => \Illuminate\Support\Facades\Http::response(['name' => 'projects/kostkus-demo/messages/1'], 200),
+        ]);
+
+        $admin = $this->adminToken();
+        $roomId = $this->room($admin, 'G-101');
+        $onboard = $this->withToken($admin)->postJson('/api/v1/residents', [
+            'name' => 'Tono',
+            'phone' => '085799990001',
+            'room_id' => $roomId,
+            'start_date' => today()->toDateString(),
+        ])->assertCreated();
+
+        $residentId = (int) $onboard->json('data.resident.id');
+        $resident = \App\Models\User::query()->findOrFail($residentId);
+        $resident->fcm_token = 'device-fcm-token-123';
+        $resident->save();
+
+        $resident->notify(new \App\Notifications\KostkusNotification(
+            'Pengumuman Kost',
+            'Air sedang dikuras sebentar.',
+            'announcement',
+        ));
+
+        \Illuminate\Support\Facades\Http::assertSent(function (\Illuminate\Http\Client\Request $request): bool {
+            return $request->url() === 'https://fcm.googleapis.com/v1/projects/kostkus-demo/messages:send'
+                && data_get($request->data(), 'message.token') === 'device-fcm-token-123'
+                && data_get($request->data(), 'message.notification.title') === 'Pengumuman Kost';
+        });
+    }
 }
