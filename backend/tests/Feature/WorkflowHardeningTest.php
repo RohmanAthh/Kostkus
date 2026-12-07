@@ -86,7 +86,11 @@ class WorkflowHardeningTest extends TestCase
 
         $this->assertGreaterThan(0, Payment::query()->where('status', 'belum_dibayar')->count());
 
-        $payload = ['end_date' => '2026-11-27', 'deposit_returned_amount' => 0];
+        $payload = [
+            'end_date' => '2026-11-27',
+            'deposit_returned_amount' => 0,
+            'deposit_deduction_notes' => 'Potong tunggakan sewa',
+        ];
 
         $this->withToken($admin)->postJson("/api/v1/leases/{$newLeaseId}/checkout", $payload)
             ->assertStatus(409);
@@ -250,5 +254,56 @@ class WorkflowHardeningTest extends TestCase
             'category' => 'perbaikan',
             'amount' => 75000,
         ]);
+    }
+
+    public function test_backend_domain_validations_for_resident_checkout_and_expense(): void
+    {
+        $admin = $this->adminToken();
+        $roomId = $this->room($admin, 'F-101');
+
+        // NIK harus 16 digit
+        $this->withToken($admin)->postJson('/api/v1/residents', [
+            'name' => 'Rina',
+            'phone' => '085712340001',
+            'ktp_number' => '12345',
+            'room_id' => $roomId,
+            'start_date' => today()->toDateString(),
+        ])->assertStatus(422)->assertJsonStructure(['errors' => ['ktp_number']]);
+
+        // Kontak darurat tidak boleh sama dengan HP penghuni
+        $this->withToken($admin)->postJson('/api/v1/residents', [
+            'name' => 'Rina',
+            'phone' => '085712340001',
+            'ktp_number' => '3174000011119999',
+            'emergency_contact_phone' => '6285712340001',
+            'room_id' => $roomId,
+            'start_date' => today()->toDateString(),
+        ])->assertStatus(422)->assertJsonStructure(['errors' => ['emergency_contact_phone']]);
+
+        $onboard = $this->withToken($admin)->postJson('/api/v1/residents', [
+            'name' => 'Rina',
+            'phone' => '085712340001',
+            'ktp_number' => '3174000011119999',
+            'room_id' => $roomId,
+            'start_date' => today()->toDateString(),
+        ])->assertCreated();
+
+        $leaseId = (int) $onboard->json('data.resident.active_lease.id');
+        $paymentId = (int) $onboard->json('data.first_payment.id');
+        $this->withToken($admin)->postJson("/api/v1/payments/{$paymentId}/cash")->assertOk();
+
+        // Potong deposit tanpa catatan potongan -> 422
+        $this->withToken($admin)->postJson("/api/v1/leases/{$leaseId}/checkout", [
+            'end_date' => today()->toDateString(),
+            'deposit_returned_amount' => 100000,
+        ])->assertStatus(422)->assertJsonStructure(['errors' => ['deposit_deduction_notes']]);
+
+        // Tanggal pengeluaran masa depan -> 422
+        $this->withToken($admin)->postJson('/api/v1/expenses', [
+            'category' => 'listrik',
+            'amount' => 50000,
+            'spent_at' => today()->addDays(2)->toDateString(),
+            'description' => 'Token listrik',
+        ])->assertStatus(422)->assertJsonStructure(['errors' => ['spent_at']]);
     }
 }

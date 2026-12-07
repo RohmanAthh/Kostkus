@@ -179,6 +179,16 @@ class LeaseController extends Controller
             'force' => ['nullable', 'boolean'],
         ]);
 
+        if (
+            (int) $validated['deposit_returned_amount'] < (int) $lease->deposit_amount
+            && ! $request->boolean('force')
+            && trim((string) ($validated['deposit_deduction_notes'] ?? '')) === ''
+        ) {
+            return ApiResponse::error('Data tidak valid.', 'VALIDATION_ERROR', 422, [
+                'deposit_deduction_notes' => ['Catatan potongan wajib diisi jika pengembalian kurang dari deposit awal.'],
+            ]);
+        }
+
         $updatedLease = DB::transaction(function () use ($lease, $validated, $request): Lease {
             /** @var Lease $lockedLease */
             $lockedLease = Lease::query()->lockForUpdate()->findOrFail($lease->id);

@@ -51,7 +51,7 @@ class ResidentController extends Controller
             'name' => ['required', 'string', 'max:100'],
             'phone' => ['required', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:120', 'unique:users,email'],
-            'ktp_number' => ['nullable', 'string', 'max:30'],
+            'ktp_number' => ['nullable', 'digits:16'],
             'ktp_image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'emergency_contact_name' => ['nullable', 'string', 'max:100'],
             'emergency_contact_phone' => ['nullable', 'string', 'max:20'],
@@ -65,10 +65,20 @@ class ResidentController extends Controller
 
         $phone = User::normalizePhone($validated['phone']);
 
-        if ($phone === '' || User::withTrashed()->where('phone', $phone)->exists()) {
+        if (strlen($phone) < 10 || strlen($phone) > 15 || User::withTrashed()->where('phone', $phone)->exists()) {
             return ApiResponse::error('Data tidak valid.', 'VALIDATION_ERROR', 422, [
-                'phone' => ['Nomor HP tidak valid atau sudah terdaftar.'],
+                'phone' => ['Nomor HP harus 10 sampai 15 digit yang valid dan belum terdaftar.'],
             ]);
+        }
+
+        if (! empty($validated['emergency_contact_phone'])) {
+            $emergencyPhone = User::normalizePhone($validated['emergency_contact_phone']);
+            if ($emergencyPhone === $phone) {
+                return ApiResponse::error('Data tidak valid.', 'VALIDATION_ERROR', 422, [
+                    'emergency_contact_phone' => ['Nomor kontak darurat tidak boleh sama dengan nomor HP penghuni.'],
+                ]);
+            }
+            $validated['emergency_contact_phone'] = $emergencyPhone;
         }
 
         $mustChangePassword = $request->boolean('must_change_password', true);
@@ -187,7 +197,7 @@ class ResidentController extends Controller
             'name' => ['sometimes', 'string', 'max:100'],
             'phone' => ['sometimes', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:120', 'unique:users,email,'.$resident->id],
-            'ktp_number' => ['nullable', 'string', 'max:30'],
+            'ktp_number' => ['nullable', 'digits:16'],
             'emergency_contact_name' => ['nullable', 'string', 'max:100'],
             'emergency_contact_phone' => ['nullable', 'string', 'max:20'],
             'notes' => ['nullable', 'string'],
@@ -195,12 +205,23 @@ class ResidentController extends Controller
 
         if (isset($validated['phone'])) {
             $normalized = User::normalizePhone($validated['phone']);
-            if ($normalized === '' || User::withTrashed()->where('phone', $normalized)->whereKeyNot($resident->id)->exists()) {
+            if (strlen($normalized) < 10 || strlen($normalized) > 15 || User::withTrashed()->where('phone', $normalized)->whereKeyNot($resident->id)->exists()) {
                 return ApiResponse::error('Data tidak valid.', 'VALIDATION_ERROR', 422, [
-                    'phone' => ['Nomor HP tidak valid atau sudah digunakan.'],
+                    'phone' => ['Nomor HP harus 10 sampai 15 digit yang valid dan belum digunakan.'],
                 ]);
             }
             $resident->phone = $normalized;
+        }
+
+        $effectivePhone = $resident->phone;
+        if (! empty($validated['emergency_contact_phone'])) {
+            $emergencyPhone = User::normalizePhone($validated['emergency_contact_phone']);
+            if ($emergencyPhone === $effectivePhone) {
+                return ApiResponse::error('Data tidak valid.', 'VALIDATION_ERROR', 422, [
+                    'emergency_contact_phone' => ['Nomor kontak darurat tidak boleh sama dengan nomor HP penghuni.'],
+                ]);
+            }
+            $validated['emergency_contact_phone'] = $emergencyPhone;
         }
 
         if (isset($validated['name'])) {

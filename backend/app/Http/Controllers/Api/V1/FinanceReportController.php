@@ -32,7 +32,7 @@ class FinanceReportController extends Controller
         $validated = $request->validate([
             'category' => ['required', 'in:perbaikan,listrik,air,gaji,lainnya'],
             'amount' => ['required', 'integer', 'min:1'],
-            'spent_at' => ['required', 'date'],
+            'spent_at' => ['required', 'date', 'before_or_equal:today'],
             'description' => ['required', 'string', 'max:255'],
             'receipt' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
