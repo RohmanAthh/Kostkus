@@ -288,6 +288,16 @@ class WorkflowHardeningTest extends TestCase
             'start_date' => today()->toDateString(),
         ])->assertCreated();
 
+        // NIK KTP duplikat pada penghuni aktif lain -> 422
+        $roomBId = $this->room($admin, 'F-102');
+        $this->withToken($admin)->postJson('/api/v1/residents', [
+            'name' => 'Sari',
+            'phone' => '085712340002',
+            'ktp_number' => '3174000011119999',
+            'room_id' => $roomBId,
+            'start_date' => today()->toDateString(),
+        ])->assertStatus(422)->assertJsonStructure(['errors' => ['ktp_number']]);
+
         $leaseId = (int) $onboard->json('data.resident.active_lease.id');
         $paymentId = (int) $onboard->json('data.first_payment.id');
         $this->withToken($admin)->postJson("/api/v1/payments/{$paymentId}/cash")->assertOk();

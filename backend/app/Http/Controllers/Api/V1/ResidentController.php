@@ -81,6 +81,12 @@ class ResidentController extends Controller
             $validated['emergency_contact_phone'] = $emergencyPhone;
         }
 
+        if (! empty($validated['ktp_number']) && $this->hasDuplicateActiveKtp($validated['ktp_number'])) {
+            return ApiResponse::error('Data tidak valid.', 'VALIDATION_ERROR', 422, [
+                'ktp_number' => ['NIK KTP sudah terdaftar pada penghuni aktif lain.'],
+            ]);
+        }
+
         $mustChangePassword = $request->boolean('must_change_password', true);
         $ktpPath = null;
 
@@ -224,6 +230,12 @@ class ResidentController extends Controller
             $validated['emergency_contact_phone'] = $emergencyPhone;
         }
 
+        if (! empty($validated['ktp_number']) && $this->hasDuplicateActiveKtp($validated['ktp_number'], $resident->id)) {
+            return ApiResponse::error('Data tidak valid.', 'VALIDATION_ERROR', 422, [
+                'ktp_number' => ['NIK KTP sudah terdaftar pada penghuni aktif lain.'],
+            ]);
+        }
+
         if (isset($validated['name'])) {
             $resident->name = $validated['name'];
         }
@@ -339,5 +351,15 @@ class ResidentController extends Controller
             ->paginate($this->perPage($request));
 
         return ApiResponse::paginated($paginator, LeaseResource::class);
+    }
+
+    private function hasDuplicateActiveKtp(string $ktpNumber, ?int $excludeUserId = null): bool
+    {
+        return ResidentProfile::query()
+            ->when($excludeUserId !== null, fn ($q) => $q->where('user_id', '!=', $excludeUserId))
+            ->whereNotNull('ktp_number')
+            ->whereHas('user', fn ($q) => $q->where('is_active', true))
+            ->get(['id', 'user_id', 'ktp_number'])
+            ->contains(fn (ResidentProfile $profile): bool => $profile->ktp_number === $ktpNumber);
     }
 }
